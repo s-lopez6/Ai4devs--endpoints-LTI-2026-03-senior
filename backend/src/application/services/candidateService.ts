@@ -3,6 +3,9 @@ import { validateCandidateData } from '../validator';
 import { Education } from '../../domain/models/Education';
 import { WorkExperience } from '../../domain/models/WorkExperience';
 import { Resume } from '../../domain/models/Resume';
+import { PrismaClient } from '@prisma/client';
+
+const prisma = new PrismaClient();
 
 export const addCandidate = async (candidateData: any) => {
     try {
@@ -62,4 +65,143 @@ export const findCandidateById = async (id: number): Promise<Candidate | null> =
         console.error('Error al buscar el candidato:', error);
         throw new Error('Error al recuperar el candidato');
     }
+};
+
+type StageInput = string | number;
+
+const resolveStage = async (stage: StageInput, interviewFlowId: number) => {
+    const numericStage = typeof stage === 'string' ? Number(stage) : stage;
+    const isNumericStage = Number.isInteger(numericStage) && String(numericStage) === String(stage).trim();
+
+    const interviewStep = await prisma.interviewStep.findFirst({
+        where: isNumericStage
+            ? {
+                  id: numericStage,
+              }
+            : {
+                  name: {
+                      equals: String(stage).trim(),
+                      mode: 'insensitive',
+                  },
+              },
+        select: {
+            id: true,
+            name: true,
+            interviewFlowId: true,
+        },
+    });
+
+    if (!interviewStep) {
+        throw new Error('Stage not found');
+    }
+
+    if (interviewStep.interviewFlowId !== interviewFlowId) {
+        throw new Error('Stage is not valid for this position');
+    }
+
+    return interviewStep;
+};
+
+export const updateCandidateStage = async (id: number, stage: StageInput) => {
+    if (stage === null || stage === undefined || String(stage).trim() === '') {
+        throw new Error('Stage is required');
+    }
+
+    const applicationById = await prisma.application.findUnique({
+        where: { id },
+        select: {
+            id: true,
+            candidateId: true,
+            currentInterviewStep: true,
+            position: {
+                select: {
+                    interviewFlowId: true,
+                },
+            },
+            candidate: {
+                select: {
+                    firstName: true,
+                    lastName: true,
+                },
+            },
+        },
+    });
+
+    let application = applicationById;
+
+    if (!application) {
+        const candidate = await prisma.candidate.findUnique({
+            where: { id },
+            select: {
+                id: true,
+                applications: {
+                    orderBy: [
+                        {
+                            applicationDate: 'desc',
+                        },
+                        {
+                            id: 'desc',
+                        },
+                    ],
+                    take: 1,
+                    select: {
+                        id: true,
+                        candidateId: true,
+                        currentInterviewStep: true,
+                        position: {
+                            select: {
+                                interviewFlowId: true,
+                            },
+                        },
+                        candidate: {
+                            select: {
+                                firstName: true,
+                                lastName: true,
+                            },
+                        },
+                    },
+                },
+            },
+        });
+
+        if (!candidate || candidate.applications.length === 0) {
+            throw new Error('Application not found');
+        }
+
+        application = candidate.applications[0];
+    }
+
+    const interviewStep = await resolveStage(stage, application.position.interviewFlowId);
+
+    const updatedApplication = await prisma.application.update({
+        where: { id: application.id },
+        data: {
+            currentInterviewStep: interviewStep.id,
+        },
+        select: {
+            id: true,
+            candidateId: true,
+            currentInterviewStep: true,
+            candidate: {
+                select: {
+                    firstName: true,
+                    lastName: true,
+                },
+            },
+            interviewStep: {
+                select: {
+                    id: true,
+                    name: true,
+                },
+            },
+        },
+    });
+
+    return {
+        application_id: updatedApplication.id,
+        candidate_id: updatedApplication.candidateId,
+        candidate_name: `${updatedApplication.candidate.firstName} ${updatedApplication.candidate.lastName}`,
+        current_interview_step: updatedApplication.currentInterviewStep,
+        stage_name: updatedApplication.interviewStep.name,
+    };
 };

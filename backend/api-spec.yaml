@@ -4,6 +4,40 @@ info:
   version: 1.0.0
   description: API for managing candidate data in the AI4Devs recruitment system.
 paths:
+  /positions/{id}/candidates:
+    get:
+      summary: Get candidates for a position
+      description: Returns all candidates currently in process for the specified position.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Position identifier
+      responses:
+        '200':
+          description: Candidates retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    full_name:
+                      type: string
+                    current_interview_step:
+                      type: integer
+                    average_score:
+                      type: number
+                      nullable: true
+        '400':
+          description: Invalid ID format
+        '404':
+          description: Position not found
+        '500':
+          description: Internal server error
   /candidates:
     post:
       summary: Add a new candidate
@@ -152,6 +186,57 @@ paths:
           description: Bad request (invalid input data)
         '500':
           description: Internal server error
+  /candidates/{id}/stage:
+    put:
+      summary: Update candidate stage
+      description: Updates the current interview stage for a candidate application.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Candidate ID or active application ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - stage
+              properties:
+                stage:
+                  oneOf:
+                    - type: integer
+                    - type: string
+                  description: Interview step ID or interview step name
+      responses:
+        '200':
+          description: Stage updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  application_id:
+                    type: integer
+                  candidate_id:
+                    type: integer
+                  candidate_name:
+                    type: string
+                  current_interview_step:
+                    type: integer
+                  stage_name:
+                    type: string
+        '400':
+          description: Invalid input or stage not found
+        '404':
+          description: Candidate or application not found
+        '422':
+          description: Stage not valid for this position
+        '500':
+          description: Internal server error
   /upload:
     post:
       summary: Upload a file
@@ -185,4 +270,3 @@ paths:
           description: Invalid file type, only PDF and DOCX are allowed
         '500':
           description: Error during the file upload process
-

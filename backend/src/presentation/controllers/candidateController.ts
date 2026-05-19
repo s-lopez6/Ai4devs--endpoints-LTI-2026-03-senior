@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { addCandidate, findCandidateById } from '../../application/services/candidateService';
+import { addCandidate, findCandidateById, updateCandidateStage } from '../../application/services/candidateService';
 
 export const addCandidateController = async (req: Request, res: Response) => {
     try {
@@ -28,6 +28,36 @@ export const getCandidateById = async (req: Request, res: Response) => {
         res.json(candidate);
     } catch (error) {
         res.status(500).json({ error: 'Internal Server Error' });
+    }
+};
+
+export const updateCandidateStageController = async (req: Request, res: Response) => {
+    try {
+        const id = parseInt(req.params.id);
+        if (isNaN(id)) {
+            return res.status(400).json({ error: 'Invalid ID format' });
+        }
+
+        const { stage } = req.body;
+        const result = await updateCandidateStage(id, stage);
+
+        res.json(result);
+    } catch (error) {
+        if (error instanceof Error) {
+            if (error.message === 'Stage is required' || error.message === 'Stage not found') {
+                return res.status(400).json({ error: error.message });
+            }
+
+            if (error.message === 'Stage is not valid for this position') {
+                return res.status(422).json({ error: error.message });
+            }
+
+            if (error.message === 'Application not found') {
+                return res.status(404).json({ error: error.message });
+            }
+        }
+
+        return res.status(500).json({ error: 'Internal Server Error' });
     }
 };
 
